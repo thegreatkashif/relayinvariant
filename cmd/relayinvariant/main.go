@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -26,10 +27,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	redact := fs.Bool("redact-paths", false, "hide property names and indexes")
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: relayinvariant [--json] [--protect /field | --contract contract.json] [--redact-paths] stage0.json stage1.json [stage2.json ...]")
+		fmt.Fprintln(stderr, "       relayinvariant --version")
 		fs.PrintDefaults()
 	}
-	if len(args) == 1 && args[0] == "version" {
-		fmt.Fprintln(stdout, "relayinvariant 0.1.0")
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		if _, err := fmt.Fprintln(stdout, "relayinvariant 0.1.0"); err != nil {
+			fmt.Fprintln(stderr, "unable to write output")
+			return 2
+		}
 		return 0
 	}
 	if err := fs.Parse(args); err != nil {
@@ -129,29 +134,35 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		if enc.Encode(result) != nil {
+			fmt.Fprintln(stderr, "unable to write output")
 			return 2
 		}
 	} else {
+		reportOutput := bufio.NewWriter(stdout)
 		for _, t := range result.Transitions {
-			fmt.Fprintf(stdout, "Stage %d -> %d: %d change(s)\n", t.From, t.To, len(t.Findings))
+			fmt.Fprintf(reportOutput, "Stage %d -> %d: %d change(s)\n", t.From, t.To, len(t.Findings))
 			for _, f := range t.Findings {
 				if f.Field > 0 {
-					fmt.Fprintf(stdout, "  field %d:", f.Field)
+					fmt.Fprintf(reportOutput, "  field %d:", f.Field)
 				}
 				if f.Path == nil {
-					fmt.Fprintf(stdout, "  %s (path omitted)\n", f.Code)
+					fmt.Fprintf(reportOutput, "  %s (path omitted)\n", f.Code)
 				} else {
-					fmt.Fprintf(stdout, "  %s at %q\n", f.Code, *f.Path)
+					fmt.Fprintf(reportOutput, "  %s at %q\n", f.Code, *f.Path)
 				}
 			}
 			if t.Truncated {
-				fmt.Fprintln(stdout, "  Additional changes omitted")
+				fmt.Fprintln(reportOutput, "  Additional changes omitted")
 			}
 		}
 		if result.FirstChangedStage == nil {
-			fmt.Fprintln(stdout, "No changes in selected data.")
+			fmt.Fprintln(reportOutput, "No changes in selected data.")
 		} else {
-			fmt.Fprintf(stdout, "First changed stage: %d; final matches initial: %t\n", *result.FirstChangedStage, result.EndMatchesStart)
+			fmt.Fprintf(reportOutput, "First changed stage: %d; final matches initial: %t\n", *result.FirstChangedStage, result.EndMatchesStart)
+		}
+		if err := reportOutput.Flush(); err != nil {
+			fmt.Fprintln(stderr, "unable to write output")
+			return 2
 		}
 	}
 	if result.FirstChangedStage != nil {

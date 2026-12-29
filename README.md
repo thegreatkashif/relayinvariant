@@ -21,7 +21,7 @@ go build -trimpath -o relayinvariant ./cmd/relayinvariant
 ./relayinvariant examples/original.json examples/relay.json examples/browser.json
 ```
 
-On Windows, use `go build -trimpath -o relayinvariant.exe ./cmd/relayinvariant` and ` .\\relayinvariant.exe`. The portable executable supports offline use.
+On Windows, use `go build -trimpath -o relayinvariant.exe ./cmd/relayinvariant` and ` .\\relayinvariant.exe`. The portable executable supports offline use. Run `relayinvariant --version` (or `relayinvariant version`) to check the installed release.
 
 Protect one field across all stages (ignoring changes elsewhere):
 
@@ -63,7 +63,7 @@ A report identifies the 1-based contract field number and the destination pointe
 - Array ordering matters; object property ordering and JSON whitespace do not. Escaped and literal representations of the same Unicode sequence compare equal; Unicode normalization is not automatic.
 - Ambiguous or malformed JSON, duplicate decoded keys, invalid UTF-8, or unpaired surrogate escapes fail rather than being silently accepted.
 
-Exit codes: **0** = all selected values unchanged, **1** = at least one handoff changed, **2** = invalid input or invocation. Any intermediate change fails even if the final snapshot matches the first.
+Exit codes: **0** = all selected values unchanged, **1** = at least one handoff changed, **2** = invalid input, invocation, or report write error. Any intermediate change fails even if the final snapshot matches the first.
 
 ## Privacy and boundaries
 
