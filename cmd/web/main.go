@@ -17,6 +17,13 @@ func invoke(_ js.Value, args []js.Value) any {
 	if len(args) != 3 {
 		return errJSON("Invalid input")
 	}
+	isBytes := func(v js.Value) bool {
+		return v.Type() == js.TypeObject && v.InstanceOf(js.Global().Get("Uint8Array"))
+	}
+	if !js.Global().Get("Array").Call("isArray", args[0]).Bool() ||
+		!isBytes(args[1]) || args[2].Type() != js.TypeBoolean {
+		return errJSON("Invalid input")
+	}
 	stages := args[0]
 	n := stages.Length()
 	if n < 2 || n > 8 {
@@ -26,6 +33,9 @@ func invoke(_ js.Value, args []js.Value) any {
 	total := 0
 	for i := 0; i < n; i++ {
 		v := stages.Index(i)
+		if !isBytes(v) {
+			return errJSON("Invalid input")
+		}
 		size := v.Length()
 		total += size
 		if size > ri.MaxBytes || total > 4<<20 {

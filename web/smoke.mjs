@@ -27,5 +27,19 @@ r = JSON.parse(runRelayInvariant(stages, contract, true));
 assert.equal(r.transitions[1].findings[0].path, undefined);
 r = JSON.parse(runRelayInvariant([enc.encode('{"id":1}'), enc.encode('{"id":1,"id":2}')], enc.encode(""), false));
 assert.match(r.error, /duplicate/);
+// Bad API arguments must return an error without terminating the WASM engine.
+for (const args of [
+  [null, contract, false],
+  [stages, null, false],
+  [stages, contract, "true"],
+  [[stages[0], null], contract, false],
+  [[stages[0], "not bytes"], contract, false],
+  [stages, "not bytes", false],
+  [stages, contract],
+]) {
+  assert.match(JSON.parse(runRelayInvariant(...args)).error, /Invalid input/);
+}
+r = JSON.parse(runRelayInvariant(stages, contract, false));
+assert.equal(r.first_changed_stage, 2);
 console.log("Offline WASM smoke passed.");
 process.exit(0);
