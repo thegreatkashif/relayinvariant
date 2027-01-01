@@ -69,7 +69,7 @@ Exit codes: **0** = all selected values unchanged, **1** = at least one handoff 
 
 No network access, shell execution, telemetry, configuration writes, or modification of inputs. Reports omit scalar values by design, but field names can themselves be sensitive: use `--redact-paths` for shareable reports and review any result before sending it externally.
 
-Limits: 2–32 snapshots, 16 MiB per snapshot, 64 MiB combined CLI input, maximum depth 128, maximum numeric-token length 4096 bytes, maximum 128 protected fields, 1 MiB mapping contract, 1,000 reported changes per transition. Paths over 1,024 bytes are omitted. Truncation is explicitly indicated. The CLI handles files supplied by the caller, not live production streams; use resource limits for untrusted input.
+Limits: 2–32 snapshots, 16 MiB per snapshot, 64 MiB combined CLI input, maximum depth 128, maximum numeric-token length 4096 bytes, maximum 128 protected fields, 1 MiB mapping contract, 1,000 reported changes per transition. Escaped JSON Pointer paths over 1,024 bytes are omitted without building oversized descendant path strings. Truncation is explicitly indicated. The CLI handles files supplied by the caller, not live production streams; use resource limits for untrusted input.
 
 RelayInvariant v0.1.0 is an experimental starting point, not a formal proof of data provenance or correctness. It only observes the checkpoints supplied. It cannot locate a change inside an unobserved service, determine intent, establish that logs are complete, authenticate data, or handle arbitrary languages' native object types. The mapping format is a small project-specific JSON format rather than an existing industry standard. Future adapters can emit snapshots from different data formats.
 

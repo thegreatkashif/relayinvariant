@@ -19,6 +19,11 @@ const MaxDepth = 128
 const MaxFindings = 1000
 const MaxNumberBytes = 4096
 
+const maxReportPathBytes = 1024
+
+// This sentinel cannot be a valid JSON Pointer, which starts with / or is empty.
+const omittedPath = "<path omitted>"
+
 // Snapshot is an immutable, strictly parsed JSON value.
 type Snapshot struct {
 	value any
@@ -202,6 +207,14 @@ func kind(v any) string {
 }
 
 func child(path, key string) string {
+	// Once a path is omitted, every descendant is omitted as well. Check
+	// the escaped byte length before constructing any potentially huge string.
+	if path == omittedPath || len(key) > maxReportPathBytes-len(path)-1 {
+		return omittedPath
+	}
+	if len(path)+1+len(key)+strings.Count(key, "~")+strings.Count(key, "/") > maxReportPathBytes {
+		return omittedPath
+	}
 	return path + "/" + strings.ReplaceAll(strings.ReplaceAll(key, "~", "~0"), "/", "~1")
 }
 
@@ -245,7 +258,7 @@ func (c *collector) add(path, code string) {
 		return
 	}
 	f := Finding{Code: code, Field: c.field}
-	if !c.redact && len(path) <= 1024 {
+	if !c.redact && path != omittedPath && len(path) <= maxReportPathBytes {
 		f.Path = &path
 	} else {
 		f.PathOmitted = true
@@ -458,6 +471,9 @@ func Compare(stages []Snapshot, opts Options) (Report, error) {
 			av, ao := lookup(stages[from].value, tokens[i][from])
 			bv, bo := lookup(stages[to].value, tokens[i][to])
 			p := row[to]
+			if c.redact {
+				p = omittedPath
+			}
 			if !ao && !bo {
 				continue
 			}

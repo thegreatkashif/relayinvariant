@@ -161,3 +161,58 @@ func TestMappedContract(t *testing.T) {
 		}
 	}
 }
+
+func TestReportPathBoundaryAndDescendants(t *testing.T) {
+	// Escaping ~ and / increases the byte length of the JSON pointer.
+	key := strings.Repeat("/", 511) + "a"
+	encoded := "/" + strings.Repeat("~1", 511) + "a"
+	for _, tc := range []struct {
+		key      string
+		nested   bool
+		wantPath string
+	}{
+		{key, false, encoded},
+		{key + "b", false, ""},
+		{key, true, ""},
+		{strings.Repeat("雪", 341), false, "/" + strings.Repeat("雪", 341)},
+		{strings.Repeat("雪", 342), false, ""},
+	} {
+		a, b := "true", "false"
+		if tc.nested {
+			a, b = "["+a+"]", "["+b+"]"
+		}
+		r := comparison(t, `{"`+tc.key+`":`+a+`}`, `{"`+tc.key+`":`+b+`}`)
+		f := r.Transitions[0].Findings[0]
+		if f.Code != "boolean-changed" || r.EndMatchesStart || r.FirstChangedStage == nil {
+			t.Fatal("incorrect comparison")
+		}
+		if tc.wantPath == "" {
+			if f.Path != nil || !f.PathOmitted {
+				t.Fatal("oversized descendant path must be omitted")
+			}
+		} else if f.Path == nil || *f.Path != tc.wantPath || f.PathOmitted {
+			t.Fatal("path within byte limit should be retained")
+		}
+	}
+}
+
+func BenchmarkCompareLongPath(b *testing.B) {
+	key := strings.Repeat("a", 32768)
+	prefix := `{"` + key + `":[` + strings.Repeat("true,", 2999)
+	a, err := Parse([]byte(prefix + "true]}"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	z, err := Parse([]byte(prefix + "false]}"))
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		r, err := Compare([]Snapshot{a, z}, Options{})
+		if err != nil || !r.Transitions[0].Findings[0].PathOmitted {
+			b.Fatal("incorrect long path report")
+		}
+	}
+}
