@@ -216,3 +216,17 @@ func BenchmarkCompareLongPath(b *testing.B) {
 		}
 	}
 }
+
+func TestOversizedProtectRejectedBeforeMappingExpansion(t *testing.T) {
+	stages := []Snapshot{parse(t, `{}`), parse(t, `{}`)}
+	opts := Options{Protect: make([]string, MaxProtectedFields+1)}
+	allocs := testing.AllocsPerRun(10, func() {
+		if _, err := Compare(stages, opts); err == nil || err.Error() != "too many protected fields" {
+			t.Fatalf("expected protected field limit error, got %v", err)
+		}
+	})
+	// The rejected input should not allocate one mapping slice per pointer.
+	if allocs > 10 {
+		t.Fatalf("oversized protect allocated %.0f objects before rejection", allocs)
+	}
+}
