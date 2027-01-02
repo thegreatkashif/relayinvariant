@@ -5,13 +5,34 @@ import assert from "node:assert/strict";
 import zlib from "node:zlib";
 const html = fs.readFileSync(new URL("../final-dist/RelayInvariant.html", import.meta.url), "utf8");
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
-assert.equal(scripts.length, 2);
-new vm.Script(scripts[1]);
+assert.equal(scripts.length, 3);
+new vm.Script(scripts[2]);
 vm.runInThisContext(scripts[0]);
-const bytes = zlib.gunzipSync(Buffer.from(scripts[1].match(/atob\('([A-Za-z0-9+/=]+)'\)/)[1], "base64"));
+vm.runInThisContext(scripts[1]);
+const bytes = zlib.gunzipSync(Buffer.from(scripts[2].match(/atob\('([A-Za-z0-9+/=]+)'\)/)[1], "base64"));
 const go = new Go();
 const { instance } = await WebAssembly.instantiate(bytes, go.importObject);
 go.run(instance);
+// The actual browser input encoder must not silently repair malformed text
+// or strip invalid non-JSON whitespace from a contract.
+for (const bad of ['"\ud800"', '"\udc00"', '"a\ud800x"']) {
+  assert.throws(() => encodeJSONText(bad, "Invalid checkpoint 0"), /unpaired Unicode surrogate/);
+  assert.throws(() => encodeJSONText(bad, "Invalid contract", true), /unpaired Unicode surrogate/);
+}
+const blank = encodeJSONText(" \t\r\n", "Invalid contract", true);
+assert.equal(blank.byteLength, 0);
+const a = encodeJSONText('"😀"', "Invalid checkpoint 0");
+const b = encodeJSONText('"\\uD83D\\uDE00"', "Invalid checkpoint 1");
+assert.equal(JSON.parse(runRelayInvariant([a, b], blank, false)).first_changed_stage, null);
+const text = '{"version":1,"fields":[["",""]]}';
+const ordinary = encodeJSONText(" \t" + text + "\r\n", "Invalid contract", true);
+assert.equal(new TextDecoder().decode(ordinary), " \t" + text + "\r\n");
+assert.equal(JSON.parse(runRelayInvariant([a, b], ordinary, false)).first_changed_stage, null);
+for (const bad of ["\ufeff" + text, text + "\u00a0", "\u00a0", "\u2028"]) {
+  const mapping = encodeJSONText(bad, "Invalid contract", true);
+  assert.ok(mapping.byteLength > 0);
+  assert.ok(JSON.parse(runRelayInvariant([a, b], mapping, false)).error);
+}
 const enc = new TextEncoder();
 const stages = [
   '{"id":9007199254740993}',

@@ -13,13 +13,26 @@
 </main>
 <script>__WASM_RUNTIME__</script>
 <script>
+// TextEncoder silently substitutes U+FFFD for unpaired UTF-16 surrogates. Reject
+// malformed text instead so the browser cannot hide changes before comparison.
+class InvalidJSONText extends Error {}
+function encodeJSONText(value, label, optional = false) {
+  if (/[\uD800-\uDFFF]/u.test(value)) {
+    throw new InvalidJSONText(label + ': unpaired Unicode surrogate');
+  }
+  // Only JSON whitespace is permitted for an optional blank contract. Encode
+  // nonblank text verbatim so Go applies the same strict JSON rules as the CLI.
+  if (optional && /^[ \t\r\n]*$/.test(value)) return new Uint8Array();
+  return new TextEncoder().encode(value);
+}
+</script>
+<script>
 const stages=document.querySelector('#stages'),contract=document.querySelector('#contract'),run=document.querySelector('#run'),engine=document.querySelector('#engine'),report=document.querySelector('#report'),summary=document.querySelector('#summary'),copy=document.querySelector('#copy');
-const enc=new TextEncoder();
 function renumber(){const rows=[...stages.children];rows.forEach((r,i)=>{r.querySelector('label').textContent='Checkpoint '+i;r.querySelector('textarea').setAttribute('aria-label','Checkpoint '+i);r.querySelector('button').disabled=rows.length<=2});document.querySelector('#add').disabled=rows.length>=8;}
 function addStage(value=''){if(stages.children.length>=8)return;const row=document.createElement('div');row.className='stage';const bar=document.createElement('div');bar.className='bar';const label=document.createElement('label');const del=document.createElement('button');del.textContent='Remove';del.addEventListener('click',()=>{if(stages.children.length>2){row.remove();renumber()}});bar.append(label,del);const ta=document.createElement('textarea');ta.spellcheck=false;ta.value=value;ta.placeholder='Paste JSON here';row.append(bar,ta);stages.append(row);renumber()}
 function demo(){stages.replaceChildren();addStage('{"account_id":9007199254740993,"status":"paid","amount":19.90}');addStage('{"payload":{"id":9007199254740993,"status":"paid","amount":19.9}}');addStage('{"accountId":9007199254740992,"status":"paid","amount":19.9}');contract.value='{"version":1,"fields":[["/account_id","/payload/id","/accountId"],["/amount","/payload/amount","/amount"],["/status","/payload/status","/status"]]}';document.querySelector('details').open=true;summary.textContent='Example loaded. Compare to find the changed checkpoint.';summary.className='';report.hidden=true;copy.disabled=true;}
 document.querySelector('#add').onclick=()=>addStage();document.querySelector('#demo').onclick=demo;demo();
-run.onclick=()=>{summary.className='';try{const snapshots=[...stages.querySelectorAll('textarea')].map(t=>enc.encode(t.value));const mapping=enc.encode(contract.value.trim());const result=JSON.parse(globalThis.runRelayInvariant(snapshots,mapping,document.querySelector('#redact').checked));if(result.error){summary.textContent=result.error;summary.className='changed';report.hidden=true;copy.disabled=true;return}summary.textContent=result.first_changed_stage===null?'No changes in selected data.':'First changed checkpoint: '+result.first_changed_stage+(result.end_matches_start?' (restored by final checkpoint).':' (final does not match initial).');summary.className=result.first_changed_stage===null?'same':'changed';report.textContent=JSON.stringify(result,null,2);report.hidden=false;copy.disabled=false;}catch(_){summary.textContent='Could not compare input.';summary.className='changed';report.hidden=true;copy.disabled=true;}};
+run.onclick=()=>{summary.className='';try{const snapshots=[...stages.querySelectorAll('textarea')].map((t,i)=>encodeJSONText(t.value,'Invalid checkpoint '+i));const mapping=encodeJSONText(contract.value,'Invalid contract',true);const result=JSON.parse(globalThis.runRelayInvariant(snapshots,mapping,document.querySelector('#redact').checked));if(result.error){summary.textContent=result.error;summary.className='changed';report.hidden=true;copy.disabled=true;return}summary.textContent=result.first_changed_stage===null?'No changes in selected data.':'First changed checkpoint: '+result.first_changed_stage+(result.end_matches_start?' (restored by final checkpoint).':' (final does not match initial).');summary.className=result.first_changed_stage===null?'same':'changed';report.textContent=JSON.stringify(result,null,2);report.hidden=false;copy.disabled=false;}catch(e){summary.textContent=e instanceof InvalidJSONText?e.message:'Could not compare input.';summary.className='changed';report.hidden=true;copy.disabled=true;}};
 copy.onclick=async()=>{try{await navigator.clipboard.writeText(report.textContent);copy.textContent='Copied';setTimeout(()=>copy.textContent='Copy JSON report',1500)}catch(_){const range=document.createRange();range.selectNodeContents(report);const sel=window.getSelection();sel.removeAllRanges();sel.addRange(range);copy.textContent='Selected; copy manually'}};
 (async()=>{try{const go=new Go();const bytes=Uint8Array.from(atob('__WASM_BINARY__'),c=>c.charCodeAt(0));const raw=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const wasm=await WebAssembly.instantiate(raw,go.importObject);go.run(wasm.instance);if(typeof globalThis.runRelayInvariant!=='function')throw new Error('Missing engine');engine.textContent='Offline engine ready.';run.disabled=false}catch(_){engine.textContent='Unable to start WebAssembly. Try a current browser or the CLI.'}})();
 </script></body></html>
