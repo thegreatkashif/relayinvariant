@@ -48,18 +48,31 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fs.Usage()
 		return 2
 	}
+	// Reject invalid invocation before opening snapshots or blocking on stdin.
+	if len(protect) > 0 && *contract != "" {
+		fmt.Fprintln(stderr, "protect and contract are mutually exclusive")
+		return 2
+	}
+	if len(protect) > relayinvariant.MaxProtectedFields {
+		fmt.Fprintln(stderr, "too many protected fields")
+		return 2
+	}
+	stdinCount := 0
+	for _, path := range files {
+		if path == "-" {
+			stdinCount++
+		}
+	}
+	if stdinCount > 1 {
+		fmt.Fprintln(stderr, "stdin may be used only once")
+		return 2
+	}
 	values := make([]relayinvariant.Snapshot, 0, len(files))
-	usedStdin := false
 	total := 0
 	for i, path := range files {
 		var reader io.Reader
 		var file *os.File
 		if path == "-" {
-			if usedStdin {
-				fmt.Fprintln(stderr, "stdin may be used only once")
-				return 2
-			}
-			usedStdin = true
 			reader = stdin
 		} else {
 			var err error

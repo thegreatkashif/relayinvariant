@@ -18,6 +18,7 @@ const MaxBytes = 16 << 20
 const MaxDepth = 128
 const MaxFindings = 1000
 const MaxNumberBytes = 4096
+const MaxProtectedFields = 128
 
 const maxReportPathBytes = 1024
 
@@ -410,6 +411,9 @@ func Compare(stages []Snapshot, opts Options) (Report, error) {
 	if len(opts.Protect) > 0 && len(opts.Mappings) > 0 {
 		return r, errors.New("protect and contract are mutually exclusive")
 	}
+	if len(opts.Protect) > MaxProtectedFields || len(opts.Mappings) > MaxProtectedFields {
+		return r, errors.New("too many protected fields")
+	}
 	mappings := opts.Mappings
 	if len(mappings) == 0 {
 		paths := opts.Protect
@@ -423,9 +427,6 @@ func Compare(stages []Snapshot, opts Options) (Report, error) {
 				mappings[i][j] = p
 			}
 		}
-	}
-	if len(mappings) > 128 {
-		return r, errors.New("too many protected fields")
 	}
 	tokens := make([][][]string, len(mappings))
 	for i, row := range mappings {
@@ -518,7 +519,7 @@ func ParseContract(data []byte) ([][]string, error) {
 		return nil, errors.New("expected contract version 1 and fields")
 	}
 	rows, ok := m["fields"].([]any)
-	if !ok || len(rows) == 0 || len(rows) > 128 {
+	if !ok || len(rows) == 0 || len(rows) > MaxProtectedFields {
 		return nil, errors.New("contract requires 1 to 128 field mappings")
 	}
 	mappings := make([][]string, len(rows))
